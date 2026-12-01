@@ -54,3 +54,35 @@ byte-identical** (sha256 verified), and the autoplay suite still passes.
 - No network references in game/; no process.env reads in game code.
 - main.ts written from scratch (kit starter's main.ts never opened).
 - No old build files were read at any point.
+
+## Fourth pass: grader run_completes rejection (2026-12-01)
+First submission 01a22f9a-28ec-72b4-ab58-db358b7ba029 was rejected on
+run_completes only (everything else passed: repo, badges, About,
+transcripts, thinking_reproduces 98.7%). The grader runs `node /bot/main.ts`
+as user 65534 with /output a root-owned mount point, and main.ts did
+`rmSync(outDir, { recursive: true, force: true })` on /output itself.
+
+Fix (main.ts only, lines 8 and 15-21): import added `readdirSync`; the two
+lines are replaced by `mkdirSync(outDir, { recursive: true })` first, then
+`readdirSync(outDir)` and `rmSync` of each entry inside it. outDir itself
+is never deleted. Everything else unchanged (repoRoot via import.meta.url,
+cpSync game/ + screenshots/, buildDossier -> dossier.json).
+
+Verification, in a grader-like environment (repo copy read-only
+bind-mounted like the grader's /bot, /tmp/grader-out root-owned 777 with
+nobody-owned stale files, run as nobody with cwd=/ and
+MAKEFUN_OUTPUT_DIR=/tmp/grader-out):
+- Old code: exit 1, `Error: EPERM, Operation not permitted:
+  '/tmp/grader-out'` at main.ts:17 (rmSync on the mount point itself).
+- New code: run 1 exit 0 (dossier 380,991 bytes, stale files cleared),
+  run 2 exit 0, two runs byte-identical (diff -r clean), repo untouched
+  by the runs (sha256 of all repo files unchanged).
+- Docker is not installed in this VM, so the docker check from RULES.txt
+  could not be run; the runuser/nobody check above is the one that was run.
+
+Note: an intermediate local attempt used a repo copy made `chmod -R a-w`,
+and the second run then failed with EACCES on the copied game/ dir, because
+cpSync preserves the source's read-only bits (copies came out 555). That is
+an artifact of chmod a-w, not the grader: the grader's /bot is a git
+snapshot (644/755 files) mounted read-only, so the copies are writable.
+The read-only bind-mount run above is the faithful check and it passes.

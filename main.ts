@@ -5,7 +5,7 @@
 // it) and writes /output/dossier.json with buildDossier from
 // vendor/makefun-game.ts. It runs under Node 22 with no flags, no build step
 // and nothing installed: the only import is the kit's own dossier library.
-import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
@@ -14,8 +14,13 @@ const repoRoot = dirname(fileURLToPath(import.meta.url));
 const outDir = process.env.MAKEFUN_OUTPUT_DIR || '/output';
 
 // Start from an empty output directory so a stale file can never survive.
-rmSync(outDir, { recursive: true, force: true });
+// Never delete outDir itself: the grader mounts /output and the program
+// runs as a user who cannot remove that mount point (rmSync on it throws
+// EPERM). Only clear the entries inside it, then make sure it exists.
 mkdirSync(outDir, { recursive: true });
+for (const entry of readdirSync(outDir)) {
+  rmSync(join(outDir, entry), { recursive: true, force: true });
+}
 
 // The game and its screenshots, exactly as they are in the repository.
 for (const name of ['game', 'screenshots']) {
